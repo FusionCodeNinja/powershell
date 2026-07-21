@@ -1,5 +1,5 @@
 🚀 LinderFusion Tech | PowerShell Automation Library
-Welcome to the LinderFusion Tech PowerShell repository, a collection of production-ready, thoroughly tested scripts built to streamline administrative workflows, eliminate tedious tasks, and tackle complex system engineering challenges.
+A collection of production-ready, thoroughly tested scripts built to streamline administrative workflows, eliminate tedious tasks, and tackle complex system engineering challenges.
 
 Whether you need heavy-duty enterprise automation or handy quick-fix utilities, everything here is built to run reliably in real-world environments.
 
