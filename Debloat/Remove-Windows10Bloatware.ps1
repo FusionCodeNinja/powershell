@@ -1,7 +1,26 @@
-# Supercharged Windows 10 Bloatware Removal Script
-# This script uses direct DISM commands for maximum compatibility and effectiveness
+<#
+.SYNOPSIS
+    Removes preinstalled Windows 10 apps, and optionally OneDrive.
 
-# Self-elevate if needed
+.DESCRIPTION
+    Shows a menu: remove all listed apps with OneDrive, all without OneDrive, OneDrive
+    only, or exit. Apps are removed with DISM and Remove-AppxPackage. The list of about
+    50 apps is near the top of the script. Edit it before you run.
+
+    The script asks for elevation by itself.
+
+.EXAMPLE
+    .\Remove-Windows10Bloatware.ps1
+
+.NOTES
+    Requires   : Windows 10. Elevates itself.
+    WARNING    : The list includes Microsoft Store, Calculator, Photos and Camera.
+                 There is no per-app choice. Remove lines you want to keep.
+    WARNING    : Removed apps are hard to get back, more so once the Store is gone.
+    OneDrive   : Uninstalls the OneDrive app. Your OneDrive files folder is not deleted.
+    Repository : PowerShell admin scripts by LinderFusion Tech
+#>
+
 if (-Not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] 'Administrator')) {
     # Create a batch file to execute this script with bypass
     $tempBatchPath = "$env:TEMP\ElevateScript.bat"
@@ -36,13 +55,13 @@ function Show-Progress {
         [int]$PercentComplete,
         [string]$Status
     )
-    
+
     Write-Progress -Activity $Activity -Status $Status -PercentComplete $PercentComplete
-    
+
     # Also display text output for better visibility
     $progressBar = "[" + ("#" * ($PercentComplete / 2)) + (" " * (50 - ($PercentComplete / 2))) + "]"
     Write-Host "`r$progressBar $PercentComplete% $Status" -NoNewline
-    
+
     if ($PercentComplete -eq 100) {
         Write-Host ""
     }
@@ -53,15 +72,15 @@ function Remove-AppWithDISM {
     param (
         [string]$AppName
     )
-    
+
     $foundPackages = @()
     $removed = $false
-    
+
     Write-Host "  Searching installed packages for $AppName..." -ForegroundColor Yellow
-    
+
     # Get all provisioned packages
     $packages = dism /online /get-provisionedappxpackages | Select-String -Pattern "PackageName"
-    
+
     # Filter by app name
     foreach ($package in $packages) {
         if ($package -match $AppName) {
@@ -70,7 +89,7 @@ function Remove-AppWithDISM {
             Write-Host "  Found package: $packageName" -ForegroundColor Green
         }
     }
-    
+
     # Remove each package found
     foreach ($packageName in $foundPackages) {
         try {
@@ -82,14 +101,14 @@ function Remove-AppWithDISM {
             Write-Host "  DISM removal failed: $_" -ForegroundColor Red
         }
     }
-    
+
     # Try other methods if DISM fails or finds no packages
     if (-not $removed) {
         # Try AppX method
         try {
             Write-Host "  Trying AppX removal method..." -ForegroundColor Yellow
             Get-AppxPackage -AllUsers "*$AppName*" | Remove-AppxPackage -AllUsers -ErrorAction SilentlyContinue
-            
+
             # Check if removal was successful
             $remaining = Get-AppxPackage -AllUsers "*$AppName*"
             if (-not $remaining) {
@@ -100,7 +119,7 @@ function Remove-AppWithDISM {
             Write-Host "  AppX removal failed: $_" -ForegroundColor Red
         }
     }
-    
+
     # Use PowerShell direct command as last resort
     if (-not $removed) {
         try {
@@ -114,7 +133,7 @@ function Remove-AppWithDISM {
             Write-Host "  Direct command method failed: $_" -ForegroundColor Red
         }
     }
-    
+
     return $removed
 }
 
@@ -176,15 +195,15 @@ $bloatwareApps = @(
 function Remove-OneDriveEnhanced {
     Write-Host "`nRemoving OneDrive with enhanced methods..." -ForegroundColor Yellow
     $success = $false
-    
+
     # Show progress
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 10 -Status "Stopping OneDrive process"
-    
+
     # Kill OneDrive process with taskkill (more reliable)
     Start-Process "taskkill.exe" -ArgumentList "/f", "/im", "OneDrive.exe" -NoNewWindow -Wait
-    
+
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 25 -Status "Uninstalling OneDrive"
-    
+
     # Try standard uninstall first
     if (Test-Path "$env:SystemRoot\SysWOW64\OneDriveSetup.exe") {
         Start-Process "$env:SystemRoot\SysWOW64\OneDriveSetup.exe" -ArgumentList "/uninstall" -NoNewWindow -Wait
@@ -193,9 +212,9 @@ function Remove-OneDriveEnhanced {
         Start-Process "$env:SystemRoot\System32\OneDriveSetup.exe" -ArgumentList "/uninstall" -NoNewWindow -Wait
         $success = $true
     }
-    
+
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 50 -Status "Using advanced removal methods"
-    
+
     # Alternative method: remove with PowerShell direct
     if (-not $success) {
         try {
@@ -206,20 +225,20 @@ function Remove-OneDriveEnhanced {
                 "Get-AppxPackage *OneDrive* -AllUsers | Remove-AppxPackage -AllUsers",
                 "Get-AppxProvisionedPackage -Online | Where-Object DisplayName -like '*OneDrive*' | Remove-AppxProvisionedPackage -Online"
             )
-            
+
             foreach ($cmd in $commands) {
                 Invoke-Expression $cmd -ErrorAction SilentlyContinue
             }
-            
+
             Write-Host "  Direct command removal completed" -ForegroundColor Green
             $success = $true
         } catch {
             Write-Host "  Direct command removal failed: $_" -ForegroundColor Red
         }
     }
-    
+
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 75 -Status "Cleaning up OneDrive registry entries"
-    
+
     # Registry cleanup
     try {
         # Registry modifications
@@ -228,14 +247,14 @@ function Remove-OneDriveEnhanced {
             "HKCR:\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}",
             "HKCR:\Wow6432Node\CLSID\{018D5C66-4533-4307-9B53-224DE2ED1FE6}"
         )
-        
+
         foreach ($path in $regPaths) {
             if (Test-Path $path) {
                 Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue
                 Write-Host "  Removed registry key: $path" -ForegroundColor Green
             }
         }
-        
+
         # Create registry keys to disable OneDrive
         $disableKeys = @(
             @{Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive"; Name = "DisableFileSyncNGSC"; Value = 1; Type = "DWORD"},
@@ -243,41 +262,41 @@ function Remove-OneDriveEnhanced {
             @{Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive"; Name = "DisableMeteredNetworkFileSync"; Value = 1; Type = "DWORD"},
             @{Path = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive"; Name = "DisableLibrariesDefaultSaveToOneDrive"; Value = 1; Type = "DWORD"}
         )
-        
+
         foreach ($key in $disableKeys) {
             if (!(Test-Path $key.Path)) {
                 New-Item -Path $key.Path -Force | Out-Null
             }
-            
+
             New-ItemProperty -Path $key.Path -Name $key.Name -Value $key.Value -PropertyType $key.Type -Force | Out-Null
             Write-Host "  Set registry key: $($key.Path)\$($key.Name)" -ForegroundColor Green
         }
     } catch {
         Write-Host "  Registry modification failed: $_" -ForegroundColor Red
     }
-    
+
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 90 -Status "Removing OneDrive folders"
-    
+
     # Remove OneDrive directories
     $oneDrivePaths = @(
-        "$env:USERPROFILE\OneDrive",
+        # The user's own OneDrive folder (their files) is deliberately left alone.
         "$env:LOCALAPPDATA\Microsoft\OneDrive",
         "$env:PROGRAMDATA\Microsoft OneDrive",
         "$env:SYSTEMDRIVE\OneDriveTemp"
     )
-    
+
     foreach ($path in $oneDrivePaths) {
         if (Test-Path $path) {
             # Use robust removal method
             Remove-Item -Path $path -Recurse -Force -ErrorAction SilentlyContinue
-            
+
             # Check if removal was successful
             if (!(Test-Path $path)) {
                 Write-Host "  Successfully removed: $path" -ForegroundColor Green
             } else {
                 # Try alternative removal with rd command
                 Start-Process "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$path`"" -NoNewWindow -Wait
-                
+
                 if (!(Test-Path $path)) {
                     Write-Host "  Successfully removed with RD command: $path" -ForegroundColor Green
                 } else {
@@ -286,7 +305,7 @@ function Remove-OneDriveEnhanced {
             }
         }
     }
-    
+
     Show-Progress -Activity "Removing OneDrive" -PercentComplete 100 -Status "OneDrive removal completed"
     Write-Host "OneDrive removal completed." -ForegroundColor Green
     return $success
@@ -296,22 +315,22 @@ function Remove-BloatwareEnhanced {
     param(
         [array]$AppsList
     )
-    
+
     $totalApps = $AppsList.Count
     $currentAppIndex = 0
     $successCount = 0
-    
+
     foreach ($app in $AppsList) {
         $currentAppIndex++
         $percent = [int](($currentAppIndex / $totalApps) * 100)
-        
+
         Show-Progress -Activity "Removing Bloatware" -PercentComplete $percent -Status "Processing: $($app.DisplayName)"
-        
+
         Write-Host "`n[$currentAppIndex/$totalApps] Removing: $($app.DisplayName)" -ForegroundColor Yellow
-        
+
         # Try to uninstall using DISM first (most effective for system apps)
         $success = Remove-AppWithDISM -AppName $app.ID
-        
+
         # Count successes
         if ($success) {
             $successCount++
@@ -319,16 +338,16 @@ function Remove-BloatwareEnhanced {
         } else {
             Write-Host "  Failed to fully remove: $($app.DisplayName)" -ForegroundColor Red
         }
-        
+
         Write-Host "  ------------------------------------------" -ForegroundColor DarkGray
     }
-    
+
     Show-Progress -Activity "Removing Bloatware" -PercentComplete 100 -Status "Processing complete"
-    
+
     Write-Host "`nBloatware removal summary:" -ForegroundColor Cyan
     Write-Host "  Successfully processed: $successCount apps" -ForegroundColor Green
     Write-Host "  Failed to process: $($totalApps - $successCount) apps" -ForegroundColor $(if ($totalApps - $successCount -gt 0) { "Red" } else { "Green" })
-    
+
     return $successCount
 }
 
@@ -340,7 +359,7 @@ function Show-MainMenu {
     Write-Host "3. Remove OneDrive only"
     Write-Host "4. Exit"
     Write-Host
-    
+
     $choice = Read-Host "Enter your choice (1-4)"
     return $choice
 }
@@ -353,7 +372,7 @@ switch ($choice) {
         Write-Host "Removing ALL bloatware including OneDrive..." -ForegroundColor Red
         $successCount = Remove-BloatwareEnhanced -AppsList $bloatwareApps
         $oneDriveSuccess = Remove-OneDriveEnhanced
-        
+
         if ($successCount -gt 0 -or $oneDriveSuccess) {
             Write-Host "Bloatware removal operation completed successfully!" -ForegroundColor Green
         } else {
@@ -363,7 +382,7 @@ switch ($choice) {
     "2" {
         Write-Host "Removing ALL bloatware except OneDrive..." -ForegroundColor Yellow
         $successCount = Remove-BloatwareEnhanced -AppsList $bloatwareApps
-        
+
         if ($successCount -gt 0) {
             Write-Host "Bloatware removal operation completed successfully!" -ForegroundColor Green
         } else {
@@ -372,7 +391,7 @@ switch ($choice) {
     }
     "3" {
         $oneDriveSuccess = Remove-OneDriveEnhanced
-        
+
         if ($oneDriveSuccess) {
             Write-Host "OneDrive removal completed successfully!" -ForegroundColor Green
         } else {

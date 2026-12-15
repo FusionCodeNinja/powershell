@@ -1,5 +1,27 @@
-# Windows 11 Bloatware Removal Script with Fixed Edge Removal
-# This script handles execution policy and admin elevation
+<#
+.SYNOPSIS
+    Removes preinstalled Windows 11 apps from a menu, including Copilot, OneDrive and Edge.
+
+.DESCRIPTION
+    Shows a numbered menu of 37 app groups. Pick one, or 0 for all. Apps are removed
+    for the current user and from the image used for new user profiles. Copilot,
+    OneDrive and Edge have their own removal steps.
+
+    The script asks for elevation by itself.
+
+.EXAMPLE
+    .\Remove-Windows11Bloatware.ps1
+
+.NOTES
+    Requires   : Windows 11. Elevates itself.
+    WARNING    : Option 0 removes everything listed, including Microsoft Store, Photos,
+                 Camera, Store-installed Office and Edge, with no confirmation.
+    WARNING    : Removing Edge deletes its program folders AND the Edge profile
+                 (bookmarks, saved passwords, history). Windows Update may bring
+                 the program back, but not the profile.
+    OneDrive   : Uninstalls the OneDrive app. Your OneDrive files folder is not deleted.
+    Repository : PowerShell admin scripts by LinderFusion Tech
+#>
 
 # Store the original execution policy to restore it later
 $originalExecutionPolicy = Get-ExecutionPolicy
@@ -7,7 +29,7 @@ $originalExecutionPolicy = Get-ExecutionPolicy
 # Self-elevate the script if required
 if (-Not ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] 'Administrator')) {
     Write-Host "This script requires administrator privileges. Attempting to elevate..." -ForegroundColor Yellow
-    $CommandLine = "-File `"" + $MyInvocation.MyCommand.Path + "`""
+    $CommandLine = "-NoProfile -ExecutionPolicy Bypass -File `"" + $MyInvocation.MyCommand.Path + "`""
     Start-Process -FilePath PowerShell.exe -Verb RunAs -ArgumentList $CommandLine
     Exit
 }
@@ -67,7 +89,7 @@ $bloatwareApps = @(
 function Remove-MicrosoftEdgeSafely {
     Write-Host "Removing Microsoft Edge..." -ForegroundColor Yellow
     $success = $false
-    
+
     # Stop Edge processes with better error handling
     Write-Host "  Stopping Edge processes..." -ForegroundColor Yellow
     try {
@@ -88,34 +110,34 @@ function Remove-MicrosoftEdgeSafely {
     } catch {
         Write-Host "  Warning when stopping Edge processes - $_" -ForegroundColor Yellow
     }
-    
+
     # Allow time for processes to stop
     Start-Sleep -Seconds 2
-    
+
     # Use direct file system deletion to remove Edge
     Write-Host "  Attempting to remove Edge installation folders..." -ForegroundColor Yellow
-    
+
     # Define Edge folders to check and try to remove
     $edgeFolders = @(
         "$env:PROGRAMFILES\Microsoft\Edge",
         "$env:PROGRAMFILES (x86)\Microsoft\Edge",
         "$env:LOCALAPPDATA\Microsoft\Edge"
     )
-    
+
     foreach ($folder in $edgeFolders) {
         if (Test-Path $folder) {
             Write-Host "  Found Edge folder: $folder" -ForegroundColor Green
             try {
                 # Try to remove the folder
                 Remove-Item -Path $folder -Recurse -Force -ErrorAction SilentlyContinue
-                
+
                 # Check if folder was removed
                 if (!(Test-Path $folder)) {
                     Write-Host "  Successfully removed folder: $folder" -ForegroundColor Green
                     $success = $true
                 } else {
                     Write-Host "  Could not remove folder: $folder" -ForegroundColor Red
-                    
+
                     # Alternative: try using cmd.exe with rd command
                     try {
                         Start-Process "cmd.exe" -ArgumentList "/c", "rd", "/s", "/q", "`"$folder`"" -Wait -NoNewWindow
@@ -132,30 +154,30 @@ function Remove-MicrosoftEdgeSafely {
             }
         }
     }
-    
+
     # Try to modify registry to prevent Edge reinstallation
     Write-Host "  Setting registry keys to prevent Edge reinstallation..." -ForegroundColor Yellow
     try {
         $regPath = "HKLM:\SOFTWARE\Policies\Microsoft\EdgeUpdate"
-        
+
         # Create the path if it doesn't exist
         if (!(Test-Path $regPath)) {
             New-Item -Path $regPath -Force | Out-Null
         }
-        
+
         # Set values to prevent Edge updates/reinstallation
         New-ItemProperty -Path $regPath -Name "DoNotUpdateToEdgeWithChromium" -Value 1 -PropertyType DWORD -Force | Out-Null
         Write-Host "  Registry keys set to prevent Edge reinstallation" -ForegroundColor Green
     } catch {
         Write-Host "  Failed to set registry keys - $_" -ForegroundColor Red
     }
-    
+
     # Remind user about Edge being a system component
     Write-Host
     Write-Host "NOTE: Microsoft Edge is deeply integrated into Windows 11 and may not be completely removable." -ForegroundColor Yellow
     Write-Host "Some components might persist or be reinstalled during Windows updates." -ForegroundColor Yellow
     Write-Host "The script has attempted to remove Edge as thoroughly as possible." -ForegroundColor Yellow
-    
+
     return $success
 }
 
@@ -165,11 +187,11 @@ function Show-AppSelectionMenu {
     Write-Host "=== Windows 11 Bloatware Removal Tool ===" -ForegroundColor Cyan
     Write-Host "Select the apps you want to uninstall:" -ForegroundColor Yellow
     Write-Host "0. All Apps" -ForegroundColor Red
-    
+
     for ($i = 0; $i -lt $bloatwareApps.Count; $i++) {
         Write-Host "$($i+1). $($bloatwareApps[$i].Name)" -ForegroundColor Green
     }
-    
+
     Write-Host "A. About this script" -ForegroundColor Magenta
     Write-Host "Q. Quit" -ForegroundColor Magenta
     Write-Host
@@ -181,10 +203,10 @@ function Uninstall-SelectedApp {
         [Parameter(Mandatory=$true)]
         [int]$Index
     )
-    
+
     $selectedApp = $bloatwareApps[$Index]
     Write-Host "Uninstalling $($selectedApp.Name)..." -ForegroundColor Yellow
-    
+
     # Special handling for Microsoft Edge
     if ($selectedApp.Name -eq "Microsoft Edge") {
         $edgeSuccess = Remove-MicrosoftEdgeSafely
@@ -195,7 +217,7 @@ function Uninstall-SelectedApp {
         }
         return
     }
-    
+
     # Special handling for Copilot
     if ($selectedApp.Name -eq "Copilot") {
         Write-Host "Detected Copilot removal request - using enhanced removal..." -ForegroundColor Yellow
@@ -209,7 +231,7 @@ function Uninstall-SelectedApp {
                     Write-Host "Failed to remove Copilot package: $($_.Name)" -ForegroundColor Red
                 }
             }
-            
+
             # Try provisioned package removal
             Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object {$_.DisplayName -like "*Copilot*"} | ForEach-Object {
                 try {
@@ -219,7 +241,7 @@ function Uninstall-SelectedApp {
                     Write-Host "Failed to remove Copilot provisioned package: $($_.DisplayName)" -ForegroundColor Red
                 }
             }
-            
+
             # Registry-based disabling
             Write-Host "Attempting registry-based Copilot disabling..." -ForegroundColor Yellow
             $registryPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows"
@@ -233,22 +255,22 @@ function Uninstall-SelectedApp {
         }
         return
     }
-    
+
     # Standard app removal for other apps
     # Split package names on pipe symbol to handle multiple packages per app
     $packageNames = $selectedApp.PackageName -split '\|'
-    
+
     foreach ($packageName in $packageNames) {
         try {
             # Try to get packages matching this name pattern
             $packages = Get-AppxPackage -Name "*$packageName*" -ErrorAction SilentlyContinue
-            
+
             # Handle case where no packages are found
             if ($packages -eq $null -or $packages.Count -eq 0) {
                 Write-Host "No packages found matching: $packageName" -ForegroundColor Gray
                 continue
             }
-            
+
             # Remove each package found
             foreach ($package in $packages) {
                 try {
@@ -258,11 +280,11 @@ function Uninstall-SelectedApp {
                     Write-Host "Failed to uninstall: $($package.Name) - $_" -ForegroundColor Red
                 }
             }
-            
+
             # Try to remove provisioned packages
-            $provPackages = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | 
+            $provPackages = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
                             Where-Object { $_.DisplayName -like "*$packageName*" }
-            
+
             foreach ($provPackage in $provPackages) {
                 try {
                     Remove-AppxProvisionedPackage -Online -PackageName $provPackage.PackageName -ErrorAction SilentlyContinue
@@ -275,7 +297,7 @@ function Uninstall-SelectedApp {
             Write-Host "Error processing $packageName : $_" -ForegroundColor Red
         }
     }
-    
+
     # Special handling for OneDrive
     if ($selectedApp.Name -eq "OneDrive") {
         Write-Host "Detected OneDrive removal request - using enhanced removal..." -ForegroundColor Yellow
@@ -283,7 +305,7 @@ function Uninstall-SelectedApp {
             # Kill OneDrive process if running
             Get-Process -Name OneDrive -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
             Write-Host "Stopped OneDrive process" -ForegroundColor Green
-            
+
             # Uninstall OneDrive using the built-in uninstaller
             $oneDriveSetupFound = $false
             if (Test-Path "$env:SystemRoot\SysWOW64\OneDriveSetup.exe") {
@@ -295,18 +317,18 @@ function Uninstall-SelectedApp {
                 $oneDriveSetupFound = $true
                 Write-Host "Ran OneDrive uninstaller (32-bit)" -ForegroundColor Green
             }
-            
+
             if (-not $oneDriveSetupFound) {
                 Write-Host "OneDrive setup executable not found" -ForegroundColor Red
             }
-            
+
             # Remove OneDrive folders
             $oneDriveFolders = @(
-                "$env:USERPROFILE\OneDrive",
+                # The user's own OneDrive folder (their files) is deliberately left alone.
                 "$env:LOCALAPPDATA\Microsoft\OneDrive",
                 "$env:PROGRAMDATA\Microsoft OneDrive"
             )
-            
+
             foreach ($folder in $oneDriveFolders) {
                 if (Test-Path $folder) {
                     try {
@@ -325,7 +347,7 @@ function Uninstall-SelectedApp {
             Write-Host "Error during OneDrive removal: $_" -ForegroundColor Red
         }
     }
-    
+
     Write-Host "Completed uninstallation of $($selectedApp.Name)" -ForegroundColor Cyan
     Write-Host
 }
@@ -374,7 +396,7 @@ try {
     while ($running) {
         Show-AppSelectionMenu
         $choice = Read-Host "Enter your choice"
-        
+
         switch ($choice) {
             "0" {
                 Uninstall-AllApps
@@ -420,7 +442,7 @@ finally {
     } catch {
         Write-Host "Failed to restore execution policy: $_" -ForegroundColor Red
     }
-    
+
     Write-Host "Thank you for using the Windows 11 Bloatware Removal Tool!" -ForegroundColor Cyan
     Write-Host "Press any key to exit..."
     $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
