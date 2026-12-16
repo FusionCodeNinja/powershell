@@ -89,6 +89,10 @@ read, test, then use.
 
 Found a problem? [Open an issue](../../issues).
 
+## Licence
+
+These scripts are under the [MIT licence](LICENSE). Use them, change them, share them.
+
 ## Disclaimer
 
 These scripts are provided as they are, with no warranty. You are responsible for what they do on your
