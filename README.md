@@ -8,6 +8,8 @@
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011%20%7C%20Server-0f6cbd?style=flat-square)
 ![Scripts: 10](https://img.shields.io/badge/scripts-10-3ddc84?style=flat-square)
 
+### [Watch the video](https://fusioncodeninja.github.io/powershell/)
+
 </div>
 
 Each script is a single file with no modules to install. Download the one you need, read the help at
